@@ -1,0 +1,371 @@
+{{
+(() => {
+    // دالة فحص ومعالجة الكتل النصية احتياطياً (مُحسنة ومحمية)
+    const safeParse = (field) => {
+        if (!field) return {};
+        if (typeof field === 'object') return field;
+        if (typeof field === 'string') {
+            try { return JSON.parse(field.trim()); } catch (e) { return {}; }
+        }
+        return {};
+    };
+
+    // سحب البيانات الحية من العقدة السابقة (مستقرة تماماً)
+    const dbSource = $('Fetch_Pending_For_Edit').first().json;
+
+    // معالجة وتفكيك البيانات المخزنة كـ JSON داخل الجداول
+    const studentData   = safeParse(dbSource.student_data);
+    const parentData    = safeParse(dbSource.parent_data);
+    const financialData = safeParse(dbSource.financial_data);
+    const geoData       = safeParse(dbSource.geographic_data);
+
+    // استخراج الحقول الأساسية مع الدعم الكامل للمفاتيح العربية والإنجليزية لضمان عدم الضياع
+    const systemId     = dbSource.system_id || dbSource.reg_id || dbSource['رقم_الاستمارة'] || dbSource['رقم'] || "غير متوفر";
+    const studentName  = dbSource.student_name || studentData.student_name || dbSource['الاسم'] || studentData['الاسم'] || "";
+    const className    = dbSource.class_name || dbSource.academic_level || studentData.academic_level || dbSource['الصف'] || studentData['الصف'] || "";
+    const section      = dbSource.section || studentData.section || dbSource['الشعبة'] || dbSource['الفصل'] || "أ";
+    const parentId     = dbSource.parent_id || dbSource.phone || parentData.phone || dbSource['الهاتف'] || parentData['الهاتف'] || "";
+    const guardianName = dbSource.guardian_name || parentData.guardian_name || dbSource['ولي_الأمر'] || parentData['اسم_ولي_الأمر'] || "";
+    
+    // 🔥 جدار الحماية المصفوفي الشامل (تم تحديثه ليدعم المفاتيح الفعلية full_address و district_zone لضمان المزامنة)
+    const address      = dbSource.address || dbSource.location || dbSource.full_address || dbSource['الموقع'] || dbSource['العنوان'] || dbSource['العنوان_السكني'] ||
+                         geoData.full_address || geoData.address || geoData.location || geoData.district_zone || geoData['الموقع'] || geoData['العنوان'] || geoData['العنوان_السكني'] || geoData.neighborhood || 
+                         studentData.address || studentData.location || studentData['الموقع'] || studentData['العنوان'] || studentData['العنوان_السكني'] ||
+                         parentData.address || parentData.location || parentData['الموقع'] || parentData['العنوان'] || "";
+    
+    // الأرقام المالية الفورية
+    const totalFees    = parseFloat(dbSource.total_fees) || parseFloat(financialData.total_fees) || 0;
+    const paidAmount   = parseFloat(dbSource.paid_amount) || parseFloat(financialData.paid_amount) || 0;
+    const remainingBal = parseFloat(dbSource.remaining_balance) || parseFloat(financialData.remaining_balance) || (totalFees - paidAmount);
+    
+    // حساب النسبة المبدئية عند التحميل
+    const initialPercentage = totalFees > 0 ? Math.round((paidAmount / totalFees) * 100) : 0;
+
+    return `
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>بوابة الاعتماد الذكية | مراجعة النظام</title>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&family=Noto+Kufi+Arabic:wght@400;600;700&display=swap');
+
+        :root {
+            --brand-primary: #38bdf8;       
+            --brand-secondary: #0ea5e9;     
+            --accent-orange: #f97316;       
+            --success-green: #34d399;       
+            --bg-global: #0f172a;           
+            --bg-surface: #1e293b;          
+            --bg-input: #334155;            
+            --text-base: #f8fafc;           
+            --text-muted: #94a3b8;          
+            --border-light: #475569;        
+        }
+
+        body { 
+            font-family: 'Noto Kufi Arabic', 'Inter', system-ui, sans-serif; 
+            background-color: var(--bg-global); 
+            margin: 0; 
+            padding: 16px; 
+            color: var(--text-base);
+            -webkit-font-smoothing: antialiased;
+        }
+
+        .premium-card { 
+            max-width: 650px; 
+            margin: 20px auto; 
+            background: var(--bg-surface); 
+            border-radius: 24px; 
+            box-shadow: 0 25px 50px -12px rgba(0,0,0,0.5); 
+            padding: 32px; 
+            box-sizing: border-box; 
+            border: 1px solid var(--border-light);
+        }
+
+        .brand-header { 
+            text-align: center; 
+            border-bottom: 2px solid var(--border-light); 
+            padding-bottom: 20px; 
+            margin-bottom: 28px; 
+        }
+        .brand-header h3 { margin: 0; color: var(--brand-primary); font-size: 24px; font-weight: 700; letter-spacing: -0.5px; }
+        .brand-header .badge { 
+            display: inline-block;
+            margin-top: 10px;
+            padding: 6px 16px;
+            background: #0c4a6e;
+            color: #38bdf8;
+            border: 1px solid #0284c7;
+            border-radius: 100px;
+            font-size: 13px;
+            font-family: 'Inter', monospace;
+            font-weight: 600;
+        }
+
+        .section-divider { 
+            font-size: 14px; 
+            font-weight: 700; 
+            color: var(--brand-primary); 
+            margin: 32px 0 18px 0; 
+            display: flex;
+            align-items: center;
+            gap: 12px;
+        }
+        .section-divider::after {
+            content: "";
+            flex-grow: 1;
+            height: 1px;
+            background: var(--border-light);
+        }
+        .section-divider.finance-divider { color: var(--success-green); }
+        .section-divider.finance-divider::after { background: #065f46; }
+
+        .form-grid-2 {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 20px;
+        }
+
+        @media (max-width: 480px) {
+            .form-grid-2 { grid-template-columns: 1fr; gap: 12px; }
+        }
+
+        .form-group { margin-bottom: 22px; }
+        
+        label { display: block; font-weight: 600; margin-bottom: 8px; font-size: 13px; color: var(--text-muted); }
+        
+        input { 
+            width: 100%; 
+            padding: 14px 18px; 
+            border: 1px solid var(--border-light); 
+            border-radius: 12px; 
+            box-sizing: border-box; 
+            font-size: 14px; 
+            background-color: var(--bg-input); 
+            color: var(--text-base);
+            transition: all 0.25s ease;
+            font-family: 'Noto Kufi Arabic', sans-serif;
+        }
+        input:focus { 
+            border-color: var(--brand-primary); 
+            outline: none; 
+            background-color: #1e293b; 
+            box-shadow: 0 0 0 4px rgba(56, 189, 248, 0.2); 
+        }
+
+        .force-en-numbers { 
+            direction: ltr !important; 
+            text-align: right !important; 
+            font-family: 'Inter', system-ui, sans-serif !important; 
+            font-weight: 700 !important;
+            letter-spacing: 0.5px;
+        }
+
+        .finance-box {
+            background-color: #064e3b !important;
+            border-color: #059669 !important;
+            color: #34d399 !important;
+        }
+        .finance-box:focus {
+            box-shadow: 0 0 0 4px rgba(52, 211, 153, 0.2) !important;
+        }
+
+        .readonly-box { 
+            background-color: #0f172a !important; 
+            color: #94a3b8 !important; 
+            cursor: not-allowed; 
+            border-color: var(--border-light) !important;
+        }
+
+        .submit-action-btn { 
+            width: 100%; 
+            padding: 18px; 
+            background: linear-gradient(135deg, #0284c7, #0369a1); 
+            color: white; 
+            border: none; 
+            border-radius: 14px; 
+            font-size: 16px; 
+            font-weight: 700; 
+            cursor: pointer; 
+            margin-top: 35px; 
+            box-shadow: 0 10px 20px -5px rgba(2, 132, 199, 0.4);
+            transition: all 0.25s ease;
+        }
+        .submit-action-btn:hover { opacity: 0.95; transform: translateY(-2px); box-shadow: 0 12px 24px -5px rgba(2, 132, 199, 0.5); }
+        .submit-action-btn:active { transform: translateY(0); }
+        .submit-action-btn:disabled { background: #475569; color: #94a3b8; cursor: not-allowed; box-shadow: none; transform: none; }
+        
+        .toast-notification { 
+            display: none; 
+            color: white; 
+            text-align: center; 
+            padding: 16px; 
+            border-radius: 12px; 
+            margin-top: 24px; 
+            font-size: 14px; 
+            font-weight: 600; 
+            animation: fadeIn 0.3s cubic-bezier(0.16, 1, 0.3, 1);
+        }
+        @keyframes fadeIn { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: translateY(0); } }
+    </style>
+</head>
+<body>
+
+<div class="premium-card">
+    <div class="brand-header">
+        <h3>✏️ مراجعة واعتماد بيانات الطالب</h3>
+        <span class="badge" id="ref_id">${systemId}</span>
+    </div>
+
+    <form id="secureForm">
+        <div class="section-divider">البيانات الأكاديمية والأساسية</div>
+        
+        <div class="form-group">
+            <label>اسم الطالب رباعياً:</label>
+            <input type="text" id="student_name" value="${studentName}" required>
+        </div>
+
+        <div class="form-grid-2">
+            <div class="form-group">
+                <label>الصف الأكاديمي:</label>
+                <input type="text" id="class_name" value="${className}">
+            </div>
+            <div class="form-group">
+                <label>الشعبة / الفصل:</label>
+                <input type="text" id="section" value="${section}">
+            </div>
+        </div>
+
+        <div class="section-divider finance-divider">الموقف المالي الفوري والنسب المئوية</div>
+        
+        <div class="form-grid-2">
+            <div class="form-group">
+                <label>إجمالي الرسوم المستحقة (ريال):</label>
+                <input type="text" inputmode="numeric" class="force-en-numbers finance-box" id="total_fees" value="${totalFees}" oninput="executeLiveCalculations()">
+            </div>
+            <div class="form-group">
+                <label>المبلغ المدفوع حالياً (ريال):</label>
+                <input type="text" inputmode="numeric" class="force-en-numbers finance-box" id="paid_amount" value="${paidAmount}" oninput="executeLiveCalculations()">
+            </div>
+            <div class="form-group">
+                <label>الرصيد المتبقي (ريال):</label>
+                <input type="text" class="force-en-numbers readonly-box" id="remaining_balance" value="${remainingBal}" readonly>
+            </div>
+            <div class="form-group">
+                <label>نسبة السداد المحتسبة (%):</label>
+                <input type="text" class="force-en-numbers readonly-box" id="payment_percentage" value="${initialPercentage}" readonly>
+            </div>
+        </div>
+
+        <div class="section-divider">بيانات التواصل والعنوان السكني</div>
+        
+        <div class="form-group">
+            <label>اسم ولي الأمر المعتمد:</label>
+            <input type="text" id="guardian_name" value="${guardianName}">
+        </div>
+
+        <div class="form-grid-2">
+            <div class="form-group">
+                <label>رقم هاتف الاتصال الآلي:</label>
+                <input type="text" id="parent_id" value="${parentId}" required>
+            </div>
+            <div class="form-group">
+                <label>العنوان السكني الحالي:</label>
+                <input type="text" id="address" value="${address}" placeholder="المدينة - المديرية - الحي - الشارع">
+            </div>
+        </div>
+
+        <button type="button" id="submitBtn" class="submit-action-btn" onclick="commitDataToWorkflow()">💾 اعتماد وحفظ التعديلات الفورية</button>
+        <div id="responseToast" class="toast-notification"></div>
+    </form>
+</div>
+
+<script>
+    function executeLiveCalculations() {
+        const totalInput = document.getElementById('total_fees').value.replace(/[^0-9.]/g, '');
+        const paidInput = document.getElementById('paid_amount').value.replace(/[^0-9.]/g, '');
+
+        const total = parseFloat(totalInput) || 0;
+        const paid = parseFloat(paidInput) || 0;
+        
+        const remaining = total - paid;
+        const percentage = total > 0 ? Math.round((paid / total) * 100) : 0;
+        
+        document.getElementById('remaining_balance').value = remaining;
+        document.getElementById('payment_percentage').value = percentage;
+    }
+
+    async function commitDataToWorkflow() {
+        const btn = document.getElementById('submitBtn');
+        const systemId = document.getElementById('ref_id').innerText;
+        
+        const totalInput = document.getElementById('total_fees').value.replace(/[^0-9.]/g, '');
+        const paidInput = document.getElementById('paid_amount').value.replace(/[^0-9.]/g, '');
+
+        const total = parseFloat(totalInput) || 0;
+        const paid = parseFloat(paidInput) || 0;
+        const remaining = total - paid;
+        const percentage = parseInt(document.getElementById('payment_percentage').value) || 0;
+        
+        let paymentStatus = 'unpaid';
+        if (remaining === 0 && total > 0) paymentStatus = 'paid';
+        else if (paid > 0) paymentStatus = 'partial';
+
+        btn.disabled = true;
+        flashToast('⏳ جاري تحديث الحساب السحابي والمزامنة الجغرافية...', '#334155');
+
+        const payload = {
+            system_id: systemId,
+            student_name: document.getElementById('student_name').value.trim(),
+            class_name: document.getElementById('class_name').value.trim(),
+            section: document.getElementById('section').value.trim(),
+            parent_id: document.getElementById('parent_id').value.trim(),
+            guardian_name: document.getElementById('guardian_name').value.trim(),
+            address: document.getElementById('address').value.trim(), 
+            total_fees: total,
+            paid_amount: paid,
+            remaining_balance: remaining,
+            payment_percentage: percentage,
+            payment_status: paymentStatus
+        };
+
+        const isTest = window.location.href.includes('webhook-test');
+        const targetUrl = window.location.origin + (isTest ? '/webhook-test/school-save-form' : '/webhook/school-save-form');
+
+        try {
+            const response = await fetch(targetUrl, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(payload)
+            });
+            const result = await response.json();
+
+            if (response.ok && result.status === 'success') {
+                flashToast('🎉 ' + result.message, '#10b981');
+                if (window.Telegram && window.Telegram.WebApp) {
+                    setTimeout(() => window.Telegram.WebApp.close(), 1200);
+                }
+            } else {
+                throw new Error(result.message || 'فشلت عملية المزامنة الحية.');
+            }
+        } catch (e) {
+            flashToast('❌ خطأ في الحفظ المباشر: ' + e.message, '#ef4444');
+            btn.disabled = false;
+        }
+    }
+
+    function flashToast(msg, color) {
+        const toast = document.getElementById('responseToast');
+        toast.style.display = 'block';
+        toast.style.backgroundColor = color;
+        toast.innerHTML = msg;
+    }
+</script>
+
+</body>
+</html>
+    `;
+})()
+}}
